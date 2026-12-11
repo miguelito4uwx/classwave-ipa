@@ -1,5 +1,5 @@
 
-name: Prepare ClassWave iOS
+name: Build ClassWave iPhone App
 
 on:
   workflow_dispatch:
@@ -9,11 +9,11 @@ on:
       - ".github/workflows/ios-build.yml"
 
 jobs:
-  prepare:
+  build-ios:
     runs-on: macos-26
 
     steps:
-      - name: Check out repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Node.js
@@ -21,13 +21,13 @@ jobs:
         with:
           node-version: 22
 
-      - name: Find and extract ClassWave ZIP
+      - name: Find and extract ClassWave
         shell: bash
         run: |
           ZIP=$(find . -maxdepth 3 -iname '*Capacitor*Prep*.zip' -print -quit)
 
           if [ -z "$ZIP" ]; then
-            echo "ClassWave preparation ZIP not found."
+            echo "ClassWave ZIP not found"
             exit 1
           fi
 
@@ -36,26 +36,41 @@ jobs:
 
       - name: Install dependencies
         working-directory: extracted/cwsrc
-        run: npm install
-
-      - name: Install TypeScript
-        working-directory: extracted/cwsrc
-        run: npm install -D typescript
+        run: |
+          npm install
+          npm install -D typescript
 
       - name: Create iOS project
         working-directory: extracted/cwsrc
         run: npm run cap:add:ios
 
-      - name: Synchronize iOS project
+      - name: Synchronize Capacitor
         working-directory: extracted/cwsrc
         run: npx cap sync ios
 
-      - name: Save prepared project
+      - name: Build iOS application
+        working-directory: extracted/cwsrc
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package IPA
+        working-directory: extracted/cwsrc
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r ClassWave.ipa Payload
+
+      - name: Upload ClassWave IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ClassWave-iOS-Xcode-Project
-          path: |
-            extracted/cwsrc/ios/
-            extracted/cwsrc/www/
-            extracted/cwsrc/README-IOS.md
+          name: ClassWave-iPhone-IPA
+          path: extracted/cwsrc/ClassWave.ipa
           retention-days: 7
